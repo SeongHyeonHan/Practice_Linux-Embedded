@@ -913,6 +913,8 @@ clean:
 
 ### 고수준 파일 입출력 함수
 
+#### 2. `fopen()`
+
 ```c
 FILE *fopen(const char *path, const char *mode);
 ```
@@ -1046,9 +1048,9 @@ size_t fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream);
 저수준 함수는 `ssize_t`(signed size_t)를 사용하므로 `-1`로 에러를 알릴 수 있고, `0`은 EOF를 의미하므로 리턴 값만으로 상황을 판단할 수 있습니다. 반면 고수준 함수는 음수를 쓸 수 없어 별도의 함수로 확인해야 합니다.
 
 
-### 프로세스
+## 5과. 프로세스
 
-#### 1. 프로세스란?
+### 1. 프로세스란?
 
 > **프로세스는 실행 중인 프로그램이다**
 
@@ -1064,7 +1066,7 @@ size_t fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream);
 
 ---
 
-#### 2. 리눅스의 멀티 태스킹
+### 2. 리눅스의 멀티 태스킹
 
 리눅스는 **멀티 태스킹 운영체제**이므로 동시에 여러 개의 프로세스가 실행됩니다.
 
