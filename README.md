@@ -909,7 +909,7 @@ clean:
   → 디바이스는 실시간이 필요하여 고수준 사용 시 지연 발생
 * void* : 정해진 타입이 없어 어떠한 데이터 타입도 가능
 
-![alt text](image.png)
+<img width="644" height="445" alt="image" src="https://github.com/user-attachments/assets/9621754a-1c4d-4899-8789-bd2d94ce48ce" />
 
 ### 고수준 파일 입출력 함수
 
