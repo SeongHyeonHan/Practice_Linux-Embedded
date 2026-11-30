@@ -251,3 +251,369 @@ willtek     3406    2539  0 16:01 pts/0    00:00:00 ps -ef
 - 메인 프로그램은 `0x5555...` 근처, 라이브러리와 스택은 `0x7fff...` 근처라는 큰 틀은 같지만 세부 주소는 프로세스마다 다릅니다.
 - 이는 **ASLR**(Address Space Layout Randomization) 때문으로, 공격자가 메모리 위치를 예측하지 못하도록 실행할 때마다 주소를 무작위로 배치하는 보안 기법입니다.
 - 같은 프로그램을 다시 실행해도 주소가 달라집니다.
+
+---
+
+### 종료 상태
+
+> **종료 상태는 프로세스가 종료된 원인을 반영하는 데이터이다**
+
+- 프로세스의 종료를 기다리거나 확인하는 함수들은 대부분 **종료 상태를 리턴**합니다.
+- 종료 상태는 16비트(2바이트)로, 다음과 같이 구성됩니다.
+
+| exit code (상위 8비트) | 시그널 번호 (하위 8비트) |
+|:-:|:-:|
+
+| 구분 | 유효한 경우 | 들어가는 값 | 추출 매크로 |
+|---|---|---|---|
+| **exit code** | 프로세스가 **스스로 종료**한 경우 | `main()`의 리턴 값 또는 `exit()`의 인자 | `WEXITSTATUS` |
+| **시그널 번호** | 프로세스가 시그널에 의해 **강제 종료**된 경우 | 종료시킨 시그널 번호 | `WTERMSIG` |
+
+> ☑ **exit code와 시그널 번호 중 하나만 유효하다**
+> 시그널 번호가 0이면 exit code가 유효하고, 0이 아니면 시그널 번호가 유효합니다.
+
+| 종료 상태 | 해석 |
+|:-:|---|
+| `0x0000` | exit code가 `0x00` → 정상 종료 |
+| `0x0200` | exit code가 `0x02` |
+| `0x0001` | 시그널 번호가 `0x01` → 시그널 1번에 의한 종료 |
+
+---
+
+### system()
+
+#### 1. 함수 원형
+
+```c
+int system(const char *command);
+```
+
+| 항목 | 설명 |
+|---|---|
+| 기능 | `/bin/sh -c command`를 실행하는 것과 동일 → 명령이 종료될 때까지 sleep 하면서 기다림 |
+| 리턴 | ① 자식 생성 실패 시 `-1`<br>② `command`가 `NULL`이면 `/bin/sh` 존재 시 `0`, 존재하지 않으면 0 이외의 값<br>③ 그 외의 경우 **`/bin/sh`의 종료 상태**(exit code + 시그널 번호) |
+| command | 실행할 명령 → 쉘에서 실행하는 것처럼 기입 |
+| 사용 예 | `ret = system("ls -l");` |
+
+- 주로 다루는 것은 ③번 경우입니다.
+  - `/bin/sh`가 없거나 command를 실행할 수 없으면 exit code는 `0x7f`(127)
+  - `/bin/sh`가 command를 정상적으로 실행하면 **command의 exit code**가 그대로 적용됨
+
+#### 2. 동작 원리
+
+`system()`은 쉘을 거쳐 명령을 실행하므로, 내부적으로 **프로세스가 두 단계로 생성**됩니다.
+
+| 단계 | 동작 |
+|:-:|---|
+| ① | app(PID 1000)이 `system("ls")` 호출 → `/bin/sh`(PID 1001)를 자식으로 생성 |
+| ② | `/bin/sh`가 `ls`(PID 1002)를 실행 |
+| ③ | `ls` 종료 → `/bin/sh`가 종료 상태를 받음 |
+| ④ | `/bin/sh` 종료 → 그 종료 상태가 app의 `system()` 리턴 값이 됨 |
+
+#### 3. [EX05-01] 실행 결과 분석
+
+```c
+ret = system("ls -l");
+printf("-> ret = %x (%#x)\n", ret, WEXITSTATUS(ret));
+
+ret = system("wrong command");
+printf("-> ret = %x (%#x)\n", ret, WEXITSTATUS(ret));
+
+ret = system("sleep 3");
+printf("-> ret = %x (%#x)\n", ret, WEXITSTATUS(ret));
+
+ret = system("ls /etc | grep init > init.txt");
+printf("-> ret = %x (%#x)\n", ret, WEXITSTATUS(ret));
+```
+
+```bash
+$ ./system
+```
+
+| 명령 | ret (종료 상태) | WEXITSTATUS(ret) | 설명 |
+|---|:-:|:-:|---|
+| `ls -l` | `0x0000` | `0x00` | 정상 종료 |
+| `wrong command` | `0x7f00` | `0x7f` | 실행할 수 없는 명령 → exit code 127 |
+| `sleep 3` | `0x0000` | `0x00` | 3초 대기 후 정상 종료 |
+| `ls /etc \| grep init > init.txt` | `0x0000` | `0x00` | 파이프·리다이렉션은 쉘이 처리, 마지막 명령(`grep`)의 exit code가 적용됨 (일치하는 줄이 있으면 0) |
+
+> 💡 `system()`은 쉘을 통해 실행하므로 `|`, `>` 같은 쉘 문법을 그대로 사용할 수 있습니다.
+
+---
+
+### exec()
+
+#### 1. 함수 원형
+
+```c
+int execl(const char *path, const char *arg, ...);
+int execlp(const char *file, const char *arg, ...);
+```
+
+| 항목 | 설명 |
+|---|---|
+| 기능 | **현재 프로세스를 새로운 프로세스로 교체** |
+| 리턴 | 에러 발생 시 errno 설정 후 `-1` → **성공 시 리턴하지 않음** |
+| path | 교체되어 실행될 프로그램의 경로 → 절대 경로, 상대 경로 모두 가능 |
+| file | 교체되어 실행될 프로그램의 이름 → 환경 변수 `PATH`에 포함된 경로에서 검색 |
+| arg | 실행될 프로그램에 전달할 인자 → `argv[0]`, `argv[1]`, ...로 전달 → **반드시 `NULL`로 끝나야 함** |
+| 사용 예 | `ret = execl("/bin/ls", "ls", "-l", NULL);` |
+
+> ☑ 용법에 따라 다음과 같은 유사 함수들이 존재한다 → 자세한 용법은 `man` 참조
+> ```c
+> int execle(const char *path, const char *arg, ..., char * const envp[]);
+> int execv(const char *path, char *const argv[]);
+> int execvp(const char *file, char *const argv[]);
+> int execve(const char *file, char *const argv[], char *const envp[]);
+> int execvpe(const char *file, char *const argv[], char *const envp[]);
+> ```
+
+> 💡 이름 규칙: `l` = 인자를 목록(list)으로 나열, `v` = 배열(vector)로 전달, `p` = `PATH`에서 검색, `e` = 환경 변수(envp) 직접 지정
+
+#### 2. [EX05-02] 실행 결과 분석 (`exec.c`)
+
+```c
+pid_t pid;
+int main(int argc, char **argv)
+{
+    int i, ret;
+    printf("[%d] running %s\n", pid = getpid(), argv[0]);
+
+    ret = execl("/bin/ls", "ls", "-l", NULL);   // (A)
+
+    printf("[%d] ret = %d\n", pid, ret);
+    printf("[%d] terminted\n", pid);
+
+    return EXIT_FAILURE;
+}
+```
+
+```bash
+$ ./exec
+```
+
+- `"/bin/ls"`는 실행할 프로그램의 경로이고, 그 뒤의 인자들이 `/bin/ls`의 `main(int argc, char **argv)`로 전달됩니다.
+  - `argv[0]` → `"ls"`, `argv[1]` → `"-l"` → 결과적으로 `ls -l`이 실행됨
+- `execl()`이 성공하면 프로세스 자체가 `ls`로 교체되므로, **아래의 `printf()`와 `return`은 실행되지 않습니다.**
+
+#### 3. A를 변경한 경우
+
+| | 코드 | 결과 |
+|:-:|---|---|
+| B | `execl("/bin/ls", "xxx", "-l", NULL);` | 정상 실행. 경로는 그대로이고 `argv[0]`만 `"xxx"`로 바뀜 (프로그램 이름일 뿐이라 동작에는 영향 없음) |
+| C | `execl("ls", "ls", "-l", NULL);` | **실패**. `execl()`은 `PATH`를 검색하지 않으므로 현재 디렉터리의 `ls`를 찾음 → 없으므로 `-1` 리턴 후 `ret = -1`, `terminted` 출력 |
+| D | `execlp("ls", "ls", "-l", NULL);` | 정상 실행. `execlp()`는 `PATH`에서 `ls`를 검색해 `/bin/ls`를 찾음 → A와 동일 |
+
+---
+
+### fork()
+
+#### 1. 함수 원형
+
+```c
+pid_t fork(void);
+```
+
+| 항목 | 설명 |
+|---|---|
+| 기능 | **자신을 복제하여 자식 프로세스를 생성** |
+| 리턴 | 성공 시 **부모는 자식의 PID**, **자식은 `0`**을 리턴<br>실패 시 부모는 errno 설정 후 `-1` 리턴 (자식은 생성되지 않음) |
+
+> **자식 프로세스는 부모 프로세스와 거의 동일하다**
+
+- 자식 프로세스는 고유의 **PID**를 갖습니다.
+- 자식 프로세스의 **PPID**는 부모 프로세스의 PID와 일치합니다.
+
+#### 2. [EX05-03] 프로세스 복제 프로그램 분석 (`fork.c`)
+
+```c
+pid_t pid;                       // 전역 변수
+
+/* main() 내부 */
+pid_t pid_temp;                  // 로컬 변수
+char *msg = "none";
+
+printf("[%d] running %s\n", pid = getpid(), argv[0]);
+pid_temp = fork();               // 프로세스 복제 → 부모와 자식의 리턴 값이 다름
+if (pid_temp == -1) {
+    return EXIT_FAILURE;
+}
+else if (pid_temp == 0) {        // (A) 자식만 수행 → 자식은 fork()의 리턴이 0
+    pid = getpid();
+    msg = "this is child";
+    sleep(3);
+}
+else {                           // (B) 부모만 수행 → 부모는 fork()의 리턴이 자식의 PID
+    msg = "this is parent";
+    sleep(5);
+}
+printf("[%d] pid_temp = %d, msg = %s, ppid = %d\n",
+       pid, pid_temp, msg, getppid());
+return EXIT_SUCCESS;
+```
+
+```bash
+$ ./fork
+```
+
+#### 3. 변수 변화 추적
+
+> ☑ **`fork()` 호출 후 부모와 자식은 개별적인 실행 단위이다 → 변수를 공유하지 않는다**
+
+| 변수 | 부모 프로세스 (PID=1000) | 자식 프로세스 (PID=1001) |
+|---|---|---|
+| `pid` | `0` → `1000` | `1000` → `1001` |
+| `pid_temp` | `???` → `1001` | `???` → `0` |
+| `msg` | `"none"` → `"this is parent"` | `"none"` → `"this is child"` |
+
+| 순서 | 동작 |
+|:-:|---|
+| (1) | 부모가 `fork()` 호출 → **시스템 콜**로 커널 공간 진입 |
+| (2) | 커널이 프로세스를 복제하고, 복제된 프로세스를 깨움 → **자식 프로세스 생성** |
+| (3) | 부모에게는 자식의 PID(`1001`)를, 자식에게는 `0`을 리턴 |
+
+> 💡 자식은 `fork()` 시점의 부모 메모리를 그대로 복사받기 때문에 `pid`가 `1000`인 상태에서 시작합니다. 이후 각자 값을 바꿔도 서로에게 영향을 주지 않으며, 이는 앞에서 본 **Copy-on-Write** 덕분에 효율적으로 처리됩니다.
+
+---
+
+### 자식 프로세스 종료 대기
+
+#### 1. wait()
+
+```c
+pid_t wait(int *status);
+```
+
+| 항목 | 설명 |
+|---|---|
+| 기능 | 자식 프로세스 중 **아무나** 종료되기를 기다림 |
+| 리턴 | 성공 시 종료된 자식의 PID, 실패 시 errno 설정 후 `-1` |
+| status | `NULL`이 아니면 status가 가리키는 곳에 **종료 상태**가 저장됨 |
+
+#### 2. waitpid()
+
+```c
+pid_t waitpid(pid_t pid, int *status, int options);
+```
+
+| 항목 | 설명 |
+|---|---|
+| 기능 | **특정 PID**를 가진 자식 프로세스의 종료를 기다림 |
+| 리턴 | 성공 시 종료된 자식의 PID<br>`WNOHANG` 사용 시 자식이 아직 종료되지 않았으면 `0`<br>실패 시 errno 설정 후 `-1` |
+
+| 인자 | 값 | 의미 |
+|---|:-:|---|
+| pid | 0 이상 | PID가 `pid`인 자식의 종료를 기다림 |
+| | `-1` | 자식 중 아무나 종료되기를 기다림 → `wait(&status)`는 `waitpid(-1, &status, 0)`과 동일 |
+| | -1 미만 | 절대값을 PGID(프로세스 그룹 ID)로 해석 → `-1234`이면 PGID가 1234인 자식을 기다림 |
+| options | `0` | 자식의 종료를 기다림 (블로킹) |
+| | `WNOHANG` | 기다리지 않고 즉시 리턴 (논블로킹) |
+
+#### 3. [EX05-04] wait() 구현 분석 (`wait.c`)
+
+```c
+pid_temp = fork();
+if (pid_temp == -1) {
+    return EXIT_FAILURE;
+}
+else if (pid_temp == 0) {
+    pid = getpid();
+    msg = "this is child";
+    sleep(3);
+}
+else {
+    pid_t pid_wait;
+    int status;
+    msg = "this is parent";
+    printf("[%d] waiting child's termination\n", pid);
+    pid_wait = wait(&status);                         // (A)
+    printf("[%d] pid %d has been terminated with status %#x\n",
+           pid, pid_wait, status);
+}
+return EXIT_SUCCESS;
+```
+
+```bash
+$ ./wait
+```
+
+| 부모 | 자식 |
+|---|---|
+| `fork()` 후 `wait()`에서 대기 | `sleep(3)`으로 3초 대기 |
+| ⋮ | sleep에서 깨어나 `return EXIT_SUCCESS`로 종료 |
+| 자식 종료 시 `wait()`에서 깨어남 → `pid_wait`에 자식 PID(`1001`) 저장 → 종료 | |
+
+| 자식의 종료 방식 | exit code | 시그널 번호 | status |
+|---|:-:|:-:|:-:|
+| `return EXIT_SUCCESS;` (0) | `0x00` | `0x00` | `0x0000` |
+| `return 8;`로 변경 | `0x08` | `0x00` | `0x0800` |
+
+> 💡 exit code는 종료 상태의 **상위 바이트**에 들어가므로, `return 8`의 결과는 `0x0008`이 아니라 `0x0800`입니다. 값을 꺼낼 때는 직접 시프트하지 말고 `WEXITSTATUS(status)`를 사용합니다.
+
+#### 4. A를 waitpid()로 변경하기
+
+**options = 0** (블로킹, `wait()`와 동일하게 동작)
+
+```c
+pid_wait = waitpid(pid_temp, &status, 0);
+```
+
+**options = WNOHANG** (논블로킹 → 종료될 때까지 직접 반복 확인)
+
+```c
+while ((pid_wait = waitpid(pid_temp, &status, WNOHANG)) == 0) {
+    printf("[%d] child is still running...\n", pid);
+    sleep(1);
+}
+```
+
+> 💡 `WNOHANG`은 자식이 끝나지 않았으면 바로 `0`을 리턴하므로, 부모는 기다리는 동안 다른 일을 할 수 있습니다.
+
+---
+
+### fork()와 exec() 함께 사용하기
+
+> **`fork()`로 자식을 만들고, 자식에서 `exec()`로 다른 프로그램을 실행한다**
+
+새 프로그램을 실행하면서도 원래 프로세스를 유지하고 싶을 때 쓰는 리눅스의 기본 패턴입니다. 앞에서 본 `system()`도 내부적으로 이 방식으로 동작합니다.
+
+#### [EX05-05] fork()와 exec() 구현 분석 (`fork_exec.c`)
+
+```c
+pid_temp = fork();
+if (pid_temp == -1) {
+    return EXIT_FAILURE;
+}
+else if (pid_temp == 0) {                 // 자식
+    int ret;
+    pid = getpid();
+    msg = "this is child";
+    printf("[%d] changing process to 'ls -l'\n", pid);
+    ret = execlp("ls", "ls", "-l", NULL);
+    printf("[%d] ret = %d\n", pid, ret);  // exec 실패 시에만 실행됨
+    return EXIT_FAILURE;
+}
+else {                                    // 부모
+    pid_t pid_wait;
+    int status;
+    msg = "this is parent";
+    printf("[%d] waiting child's termination\n", pid);
+    pid_wait = wait(&status);
+    printf("[%d] pid %d has been terminated with status %#x\n",
+           pid, pid_wait, status);
+}
+return EXIT_SUCCESS;
+```
+
+```bash
+$ ./fork_exec
+```
+
+| 부모 | 자식 |
+|---|---|
+| `fork()` 후 `wait()`에서 대기 | `execlp()` 호출 → 자식이 `ls -l`로 **교체**됨 |
+| ⋮ | `ls -l` 실행 |
+| ⋮ | `ls -l` 종료 = 자식 종료 |
+| `wait()`에서 깨어나 종료 상태 출력 후 종료 | |
+
+> 💡 `execlp()`가 성공하면 리턴하지 않으므로, 그 아래의 `printf()`와 `return EXIT_FAILURE`는 **exec가 실패했을 때만** 실행됩니다.
