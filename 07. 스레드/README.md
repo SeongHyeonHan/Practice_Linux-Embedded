@@ -27,7 +27,6 @@
 
 <img width="1920" height="680" alt="image" src="https://github.com/user-attachments/assets/fadf0a9e-2d64-4d60-af71-1f0d2635c70e" />
 
-
 📝 **필기**: 프로세스(P1000) 안의 스레드 T1, T2는 각자 스택(유저 영역/커널 영역)을 따로 갖고, 메모리는 함께 공유한다.
 
 ---
@@ -377,3 +376,100 @@ $ ./pthread_mutex2
 
 > ➕ 슬라이드 추가 과제: 처음에는 `thread_func1()`만 카운트하고, 100이 되면 `thread_func2()`가 카운트를 시작하게 하려면?
 > 💡 힌트: `thread_func2()`에서 lock 후 `g_count < 100`이면 unlock하고 다시 시도(건너뛰기). 바쁜 대기를 피하려면 조건 변수(`pthread_cond_wait`/`pthread_cond_signal`)를 사용.
+
+---
+
+## 13. POSIX 세마포어 (2/2) — 이름 없는 세마포어
+
+> ※ 자료에는 (2/2) 페이지만 있음
+
+- 세마포어 변수를 매개로 동기화를 구현하며, **주로 스레드 간 동기화**에 사용
+
+```c
+int sem_init(sem_t *sem, int pshared, unsigned int value);
+int sem_wait(sem_t *sem);
+int sem_post(sem_t *sem);
+int sem_destroy(sem_t *sem);
+```
+
+| 항목 | 설명 |
+|---|---|
+| `sem_t` | 세마포어 변수 타입 |
+| `sem_init()` | 세마포어 초기화 |
+| `sem_wait()` | 세마포어 획득 → 값 1 감소 |
+| `sem_post()` | 세마포어 반납 → 값 1 증가 |
+| `sem_destroy()` | 세마포어 비활성화 |
+| 리턴 | 성공 0, 에러 시 `errno` 설정 후 **-1** 리턴 |
+| `sem` | 세마포어 변수의 주소 |
+| `pshared` | **0이면 스레드 간 공유**, 0이 아니면 프로세스 간 공유 (이때는 공유 메모리 활용) → 주로 0 사용 |
+| `value` | 세마포어 초기값 |
+
+💡 **보충**
+- 헤더는 `#include <semaphore.h>`
+- 값이 0일 때 `sem_wait()`을 부르면, 다른 스레드가 `sem_post()`로 값을 올릴 때까지 대기
+- 초기값 `value = 1`이면 뮤텍스처럼 동작하고, N이면 최대 N개 스레드가 동시에 진입 가능
+- 뮤텍스 함수는 에러 번호를 **리턴**하지만, 세마포어 함수는 **-1을 리턴하고 `errno`에 설정**한다는 차이가 있음
+
+---
+
+## 14. reentrant 함수와 MT-safety 함수
+
+둘 이상의 스레드가 동시에 호출하는 함수는 **MT-safety(Multi-Thread safe) 함수**여야 한다.
+
+### reentrant(재진입 가능) 함수
+- 여러 스레드가 동시에 호출해도 **병렬로 실행**되며 실행 결과가 **항상 동일**
+- **정적 공간**(전역 변수, static 지역 변수, 힙 할당 메모리 등)을 사용하지 않기 때문
+- 따라서 스레드, 시그널 핸들러, 재귀 함수 등 **어디서 사용해도 안전**
+
+### MT-safety 함수
+- 여러 스레드가 동시에 호출해도 **안전**
+- 하지만 병렬로 실행되지 않을 수 있고, 실행 결과도 상황에 따라 다를 수 있음
+- 정적 공간을 쓰더라도 **뮤텍스 등으로 보호하면 MT-safety 함수**가 됨 → 뮤텍스가 사용된 코드는 병렬이 아니라 **직렬로 실행**
+- **reentrant 함수는 무조건 MT-safety 함수**이지만, 그 역은 성립하지 않을 수 있음
+- 라이브러리 함수는 매뉴얼을 보고 MT-safety 여부를 확인한 뒤 사용
+- 예: `strtok`은 MT-safety 함수가 아니고, `strtok_r`은 MT-safety 함수
+
+📝 **필기**
+
+```c
+// reentrant 함수 예: 인자와 지역 값만 사용 → 동시에 호출해도 항상 같은 결과
+int add(int a, int b) {
+    return a + b;
+}
+
+// MT-safety 함수 예: 공유 자원을 뮤텍스로 보호
+int func1(...) {
+    pthread_mutex_lock(...);
+    /* 임계 영역 */          // func1이 들어가 있으면
+    pthread_mutex_unlock(...);
+}
+int func2(...) {
+    pthread_mutex_lock(...); // func2는 여기서 대기(X) → 직렬 실행
+    /* 임계 영역 */
+    pthread_mutex_unlock(...);
+}
+```
+
+💡 **보충**
+- `strtok`은 다음 위치를 함수 내부의 static 변수에 저장해서 여러 스레드가 같이 쓰면 위치가 섞인다. `strtok_r`은 그 위치를 호출자가 넘긴 포인터(`saveptr`)에 저장해서 안전하다.
+- `_r`이 붙은 함수(`strtok_r`, `strerror_r`, `localtime_r` 등)가 보통 MT-safe 버전이다.
+- `man` 페이지의 **ATTRIBUTES** 항목에서 `MT-Safe` / `MT-Unsafe` 여부를 확인할 수 있다.
+- 슬라이드의 "MY-safety"는 "MT-safety"의 오타
+
+### errno 변수
+
+📝 **필기**
+- `errno` 변수? → 1 이상의 정수, 컴파일러가 자동으로 만들어주는 변수, `#include <errno.h>` 추가 필요
+- `strerror(errno)`를 쓰면 정수(에러 번호)를 해당하는 문자열로 바꿔준다
+
+💡 **보충 (필기 정정)**
+- `errno`는 컴파일러가 만드는 게 아니라 **C 라이브러리(glibc)가 `<errno.h>`에서 제공**하는 값이다.
+- 함수가 실패하면 **양의 정수**(에러 번호)가 설정된다. 성공해도 0으로 초기화되지 않으므로, 함수가 실패를 알렸을 때만 확인해야 한다.
+- `strerror()`는 MT-safe가 보장되지 않으므로, 멀티스레드에서는 `strerror_r()`을 쓰는 것이 안전하다.
+
+### ❓ errno 변수를 여러 스레드가 동시에 사용하면 어떤 문제가 생기는가?
+
+**답:**
+- `errno`가 프로세스 전체에서 **하나의 전역 변수**라면, 스레드 A가 실패해서 `errno`를 확인하기 전에 스레드 B가 다른 에러로 값을 덮어쓸 수 있다. → A는 **엉뚱한 에러 번호**를 읽게 된다.
+- 그래서 POSIX는 **`errno`를 스레드마다 따로 두도록(thread-local)** 규정한다. 리눅스 glibc에서는 `errno`가 "현재 스레드의 errno를 가리키는 매크로"로 정의되어 있다.
+- 따라서 `<errno.h>`를 포함하고 `-pthread`로 컴파일하면 각 스레드는 **자기 errno만** 보므로 이 문제가 생기지 않는다. 단, `extern int errno;`처럼 직접 선언하면 안 된다.
