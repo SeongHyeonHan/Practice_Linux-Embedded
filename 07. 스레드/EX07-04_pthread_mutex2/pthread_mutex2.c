@@ -20,10 +20,12 @@ void *thread_func1(void *arg)
 	printf("[%d] thread1 started with arg \"%d\"\n", tid, max);
 	for(;;) {
 		pthread_mutex_lock(&g_mutex);
-
 		/* Implement code */
-
-
+		if(g_count == max){
+			pthread_mutex_unlock(&g_mutex);
+			printf("[%d] thread1 counted %d\n", tid, count);
+			pthread_exit(NULL);
+		}
 		temp = g_count;
 		usleep(1);
 		g_count = ++temp;
@@ -39,12 +41,22 @@ void *thread_func2(void *arg)
 
 	pid_t tid = syscall(__NR_gettid);
 	printf("[%d] thread2 started with arg \"%d\"\n", tid, *(int *)arg);
+
+	// CPU 낭비
+	for(;;){
+		if(){
+
+		}
+	}
+
 	for(;;) {
 		pthread_mutex_lock(&g_mutex);
-
 		/* Implement code */
-
-
+		if(g_count == max){
+			pthread_mutex_unlock(&g_mutex);
+			printf("[%d] thread2 counted %d\n", tid, count);
+			pthread_exit(NULL);
+		}
 		temp = g_count;
 		usleep(1);
 		g_count = ++temp;

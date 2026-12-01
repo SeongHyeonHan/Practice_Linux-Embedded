@@ -26,8 +26,24 @@ void *thread_maker(void *arg)
 	printf("[T%d] thread started\n", id);
 
 	/* Implement code */
+	for(;;) {
+		pthread_mutex_lock(&bread_mutex);
+		if(bread_count % 10 == 0 && bread_count > 1){
+			sem_post(&box_sem);
+		}
+		if(bread_count >= 100) {
+			pthread_mutex_unlock(&bread_mutex);
+			pthread_exit(NULL);
+		}
+		usec = random() % 500000 + 500000;
+		usleep(usec);
+		bread_count++;
+		printf("[T%d] bread %03d\n", id, bread_count);
 
-
+		
+		pthread_mutex_unlock(&bread_mutex);
+		usleep(2);
+	}
 }
 
 void *thread_boxer(void *arg)
@@ -35,10 +51,18 @@ void *thread_boxer(void *arg)
 	int id = *(int *)arg;
 
 	printf("[T%d] thread started\n", id);
-
 	/* Implement code */
-
-
+	sem_wait(&box_sem);
+	for(;;){
+		sleep(5);
+		box_count++;
+		printf("box %02d\n", box_count);
+		if(box_count == 10)
+		{
+			pthread_exit(NULL);
+		}
+		sem_wait(&box_sem);
+	}
 }
 
 void *(*thread_func[NUM_OF_THREAD])(void *arg) = {
