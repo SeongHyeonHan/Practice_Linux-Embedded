@@ -30,10 +30,10 @@ static long device_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 			printk("devtest: MY_IOCTL_CMD_ONE\n");
 			break;
 		case MY_IOCTL_CMD_TWO:
-
 			/* Implement code */
-
-
+			if(copy_from_user(&data, (int*)arg, sizeof(int))){
+				return -EFAULT;
+			}
 			printk("devtest: MY_IOCTL_CMD_TWO(%d)\n", data);
 			ret = 2;
 			break;

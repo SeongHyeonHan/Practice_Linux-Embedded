@@ -1,2 +1,2 @@
-TARGET1 = randtest
+TARGET1 = kmsgtest
 include ../common.mk
