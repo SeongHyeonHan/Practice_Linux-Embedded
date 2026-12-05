@@ -280,10 +280,11 @@ clean:
 
 * **error 해결**
   * **`LD_LIBRARY_PATH`에 경로 추가**
-    * `mkdir /home/willtek/work/lib` : `lib` dir을 `work` dir에 생성
-    * `cp -a lib/libmycal* /home/willtek/work/lib` : `/home/willtek/work/lib`에 `lib/libmycal*` 복사
-    * `LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/home/willtek/work/lib` : 현재 `LD_LIBRARY_PATH`에 `/home/willtek/work/lib` 내용 작성한 후 대입
-    * `export LD_LIBRARY_PATH` : `LD_LIBRARY_PATH`를 내보내기 변수로 설정
+    1. `mkdir /home/willtek/work/lib` : `lib` dir을 `work` dir에 생성
+	2. `cp -a lib/libmycal* /home/willtek/work/lib` : `/home/willtek/work/lib`에 `lib/libmycal*` 복사
+    3. `LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/home/willtek/work/lib`
+        * 현재 `LD_LIBRARY_PATH`에 `/home/willtek/work/lib` 내용 작성한 후 대입
+		* `export LD_LIBRARY_PATH` : `LD_LIBRARY_PATH`를 내보내기 변수로 설정
   * **디폴트 경로(`/lib`, `/usr/lib`)에 공유 라이브러리 복사 및 설정**
     * `sudo cp -a lib/libmycal* /lib` : `/lib`에 `lib/libmycal*` 복사
     * **`/etc/ld.so.conf` 파일에 `/home/willtek/work/lib` 작성 후 `ldconfig` 명령**
