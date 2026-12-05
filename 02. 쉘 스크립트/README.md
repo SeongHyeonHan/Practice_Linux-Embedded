@@ -43,7 +43,7 @@
 * `echo name: $name`
   * `name` : `name` 출력, `$name` : `name` 변수의 값이 출력
 * `echo name: ${name}`
-  * `echo name: $name`과 동일
+  * `echo name: $name`과 동일, `${name}`형태로 더 자주 사용
 * `name=programming`
   * `name`에 `programming` 대입
 * `echo name: $name`
