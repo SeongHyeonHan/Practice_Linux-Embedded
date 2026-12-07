@@ -22,6 +22,7 @@ int main(int argc, char *argv[])
 	}
 
 	fd = open(devname, O_RDWR);
+	
 	if(fd == -1) {
                 printf("apptest: %s (%d)\n", strerror(errno), __LINE__);
                 return EXIT_FAILURE;
