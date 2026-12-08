@@ -2008,37 +2008,3 @@ SoC 내부의 주변 장치는 GIC-400의 입력선에 직접 연결되어 있�
 | 풀업 저항 | 신호선을 전원 쪽에 연결해 평상시 값을 1로 만드는 저항 | 2.1절 |
 | 프로세스 문맥 | 프로세스나 스레드와 관련된 커널 동작. sleep할 수 있다 | 4.4절 |
 | 하강 에지 | 신호가 High에서 Low로 바뀌는 순간 | 5.2절 |
-
-# 부록 E. 근거 자료와 확인하지 못한 항목
-
-## E.1 사실 검토 방법
-
-이 문서는 두 차례 검토했다. 1차 검토에서는 원본과 대조해 누락과 오류를 찾고, 주소·비트·코드를 계산으로 다시 확인했다. 바뀔 수 있는 정보는 아래 자료와 대조했다. 2차 검토에서는 문장의 흐름, 중복, 입문자가 이해하기 어려운 표현을 고쳤다. 기준 시점은 2026년 12월 8일이다.
-
-## E.2 근거 자료
-
-| 번호 | 자료 | 확인한 내용 |
-|---|---|---|
-| 1 | Raspberry Pi 공식 문서 「I/O controllers」 https://www.raspberrypi.com/documentation/computers/io-controllers.html | RP1이 PCIe 2.0 ×4 링크로 BCM2712에 연결된다. 입출력을 분리한 설계 목적 |
-| 2 | CNX Software 「Raspberry Pi releases RP1 peripheral controller datasheet and block diagram」(2023-10-07) https://www.cnx-software.com/2023/10/07/raspberry-pi-rp1-datasheet-block-diagram/ | RP1은 TSMC 40LP 공정, BCM2712는 16 nm 공정 |
-| 3 | Raspberry Pi 「RP1 Peripherals」 데이터시트(사본) https://www.scs.stanford.edu/~zyedidia/docs/rpi/rp1-peripherals.pdf | RP1 레지스터 정보의 1차 자료. 문서의 존재와 목차만 확인했고, 레지스터 표는 한 줄씩 대조하지 못했다 |
-| 4 | 리눅스 커널 디바이스 트리 바인딩 `raspberrypi,rp1-gpio.yaml` https://kernel.org/doc/Documentation/devicetree/bindings/pinctrl/raspberrypi%2Crp1-gpio.yaml | RP1 GPIO의 세 블록 주소(`0x400d0000`, `0x400e0000`, `0x400f0000`)와 블록별 크기 `0xc000` |
-| 5 | i-programmer 「Raspberry Pi IoT In C - Pi 5 Memory Mapped GPIO」 https://i-programmer.info/programming/148-hardware/16887-raspberry-pi-iot-in-c-pi-5-memory-mapped-gpio.html?start=2 | SYS_RIO0의 기본 레지스터 오프셋(OUT `0x00`, OE `0x04`, IN `0x08`)과 SET·CLR 레지스터 |
-| 6 | 리눅스 커널 메일링 리스트 「timers: Rename del_timer_sync() to timer_delete_sync()」(2022-11-24) https://lkml.iu.edu/2211.3/00704.html, nixpkgs 커밋 설명 https://code.ornl.gov/nix/nixpkgs/-/commit/cb0e7dedce13d32f730b31caa144c2f7d3f347b6 | 함수 이름이 6.2에서 바뀌었고 예전 이름이 6.15에서 제거되었다 |
-| 7 | 리눅스 커널 메일링 리스트 「pinctrl: rp1: Implement RaspberryPi RP1 gpio support」 https://lkml.indiana.edu/hypermail/linux/kernel/2411.3/02186.html | `pinctrl-rp1` 드라이버가 RP1 GPIO의 세 구간을 직접 매핑해 사용한다 |
-
-## E.3 확인하지 못한 항목
-
-다음 항목은 실제 보드나 1차 자료로 확인하지 못했다. 본문에서는 단정하지 않고 [주의]로 표시했다.
-
-| 항목 | 상태 | 본문 |
-|---|---|---|
-| 실습 코드의 실제 동작 | 라즈베리파이 5 보드에서 실행해 보지 못했다. 코드는 원본과 계산으로만 검토했다 | 3.6절, 6.2절 |
-| `GPIO_BASE` 값 571 | 원본의 값이다. 어느 커널 버전의 값인지, 최신 커널에서도 같은지 확인하지 못했다 | 6.2절 |
-| `request_mem_region()`의 성공 여부 | `pinctrl-rp1` 드라이버가 같은 구간을 이미 등록한 커널에서는 실패할 수 있다. 실제 결과를 확인하지 못했다 | 3.6절 |
-| `FUNCSEL` 등 레지스터의 리셋값 | 원본의 표를 따랐다. RP1 데이터시트의 해당 표와 한 줄씩 대조하지 못했다 | 3.1절, 3.3절 |
-| 원본이 사용한 커널 버전 | 원본에 적혀 있지 않다 | 문서 보는 법 |
-| 실습 [EX11-01]의 (3/4) 내용 | 제공된 파일에 없다. 보충한 코드가 원래 강의의 코드와 같은지 알 수 없다 | 3.6절 단계 5~6 |
-| `apptest`의 첫 번째 인자 `L`, `Q`의 의미 | 원본에 설명이 없다. `L`은 LED 기능 선택으로 해석했고, `Q`는 실행 예에 나온 대로 옮겼다 | 3.6절, 6.2절 |
-| "독립적으로 실행되는 것들" 필기의 네 번째 항목 | 손글씨가 불분명하다. 괄호 안의 "인터럽트 핸들러, 커널 타이머, tasklet"을 기준으로 옮겼다 | 4.4절 |
-| 리턴문 누락 시의 컴파일 오류 여부 | 커널 빌드 옵션에 따라 다르다. 특정 버전에서 확인하지 못했다 | 5.3절 |

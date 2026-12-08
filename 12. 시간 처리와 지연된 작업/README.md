@@ -1516,37 +1516,3 @@ global workqueue와 마찬가지로 동일한 work item의 핸들러는 동시�
 | 타이머 인터럽트 | 하드웨어 타이머가 일정한 간격으로 발생시키는 인터럽트 | 1.1절 |
 | 틱 | 타이머 인터럽트 사이의 간격. 1/HZ초 | 1.1절 |
 | 핸들러 | 커널에 등록해 두면 정해진 시점에 커널이 호출해 주는 함수 | 3장 |
-
-# 부록 E. 근거 자료와 확인하지 못한 항목
-
-## E.1 사실 검토 방법
-
-이 문서는 두 차례 검토했다. 1차 검토에서는 원본과 대조해 누락과 오류를 찾고, 수치를 다시 계산했다. 커널 버전에 따라 바뀌는 내용은 아래 자료와 대조했다. 2차 검토에서는 문장의 흐름, 중복, 입문자가 이해하기 어려운 표현을 고쳤다. 기준 시점은 2026년 12월 8일이다.
-
-## E.2 근거 자료
-
-| 번호 | 자료 | 확인한 내용 |
-|---|---|---|
-| 1 | 리눅스 커널 메일링 리스트 「make jiffies wrap 5 min after boot」(2003-02) https://lkml.iu.edu/hypermail/linux/kernel/0302.1/1953.html, 관련 질의 https://lore.kernel.org/all/CF80A1E11D28944EA2838FF532D25C3E03324CCB@zuk35exm65.ds.mot.com/T/ | jiffies의 초깃값 `INITIAL_JIFFIES`가 `-300*HZ`에 해당하는 값이며, 넘침 오류를 일찍 드러내기 위한 것임 |
-| 2 | 같은 토론의 답글 https://lkml.iu.edu/hypermail/linux/kernel/0302.2/0008.html | HZ 1000일 때 64비트 jiffies가 넘치기까지 약 5억 8천만 년 |
-| 3 | 리눅스 커널 문서 「delays - Information on the various kernel delay / sleep mechanisms」(6.12 판) https://docs.kernel.org/6.12/timers/timers-howto.html | delay·sleep 함수의 선택 기준, 10 µs~20 ms에 `usleep_range()` 권장, `fsleep()` |
-| 4 | nixpkgs 커밋 설명 https://code.ornl.gov/nix/nixpkgs/-/commit/cb0e7dedce13d32f730b31caa144c2f7d3f347b6 | `del_timer_sync()`가 6.2에서 `timer_delete_sync()`로 바뀌고 예전 이름이 6.15에서 제거됨 |
-| 5 | LWN 「The end of tasklets」(2024-02-05) https://lwn.net/Articles/960041, 패치 묶음 https://lore.kernel.org/lkml/Zde7nXVx8oFepINV@redhat.com/T/ | tasklet이 deprecated이며, 대체용 BH workqueue가 6.9를 목표로 추가됨 |
-| 6 | 리눅스 커널 메일링 리스트 「[GIT PULL 07/12 for v6.18] workqueue」 https://lkml.iu.edu/hypermail/linux/kernel/2509.3/07572.html, 후속 패치 설명 https://lkml.iu.edu/2510.3/00504.html | `system_wq`를 `system_percpu_wq`로 바꾸는 작업, `WQ_PERCPU` 플래그 추가 |
-
-## E.3 확인하지 못한 항목
-
-다음 항목은 실제 보드나 1차 자료로 확인하지 못했다.
-
-| 항목 | 상태 | 본문 |
-|---|---|---|
-| 실습 코드의 실제 동작 | 라즈베리파이 5 보드에서 실행해 보지 못했다. 코드는 원본과 대조하고 논리로만 검토했다 | 2.7절, 4.3절, 5.3절, 6.3절, 6.5절, 6.7절 |
-| 원본이 사용한 커널 버전 | 원본에 적혀 있지 않다. `del_timer()`를 쓰는 것으로 보아 6.15 이전으로 추정된다 | 4.2절 |
-| Raspberry Pi OS 커널의 HZ 값 | 확인하지 못했다. 본문의 계산 예는 250과 1000을 썼다 | 1.5절, 6.5절 |
-| `del_timer()` 자체의 제거 시점 | 자료 4는 `del_timer_sync()`에 관한 것이다. `del_timer()`도 같은 시기에 바뀐 것으로 알고 있으나 따로 대조하지 못했다 | 4.2절 |
-| `timer_shutdown_sync()`의 도입 버전 | 6.2로 알고 있으나 대조하지 못했다 | 4.3절 |
-| `tasklet_setup()`과 새 `DECLARE_TASKLET()`의 도입 버전 | 5.9로 알고 있으나 대조하지 못했다 | 5.2절 |
-| SD/MMC 코드의 지연 work item 사용 | 커널 소스와 직접 대조하지 못했다 | 6.5절 |
-| EX12-06에서 출력되는 worker 이름 | 실제 보드에서 확인하지 못했다. 예비 스레드 `my_wqd`의 표시 여부도 같다 | 6.7절 |
-| 과제 설명의 LED1, LED2 | 11과의 회로에는 LED가 하나이다. 두 번째 LED의 연결은 원본에 없다 | 4.3절 |
-| 실행 기록의 줄 앞 숫자 | 원본 화면의 `4,698,18029153178,-;` 형태는 커널 메시지 장치의 원시 형식으로 보인다. 본문에서는 생략했다 | 4.3절 |
