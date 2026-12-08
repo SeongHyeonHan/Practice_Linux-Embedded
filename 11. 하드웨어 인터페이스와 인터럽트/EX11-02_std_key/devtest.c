@@ -56,7 +56,7 @@ static struct resource *rio_mem;
 static struct resource *pads_mem;
 #endif
 
-#define GPIO_BASE 571
+#define GPIO_BASE 569
 #define GPIO_KEY 16
 int irq_key;
 static int irq_enabled = 0;
@@ -110,17 +110,19 @@ static long device_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 			break;
 		case MY_IOCTL_CMD_IRQ_EN:
 			printk("devtest: MY_IOCTL_CMD_IRQ_EN\n");
-
 			/* Implement code */
-
-
+			if(irq_enabled == 0) {
+				enable_irq(irq_key);
+				irq_enabled = 1;
+			}
 			break;
 		case MY_IOCTL_CMD_IRQ_DIS:
 			printk("devtest: MY_IOCTL_CMD_IRQ_DIS\n");
-
 			/* Implement code */
-
-
+			if(irq_enabled == 1) {
+				disable_irq(irq_key); 
+				irq_enabled = 0;
+			}
 			break;
 		default:
 			printk("devtest: unknown command\n");
@@ -190,8 +192,18 @@ static const struct file_operations my_fops = {
 irqreturn_t key_isr(int irq, void *dev_id)
 {
 	/* Implement code */
+	static int count = 0;
+	printk("devtest : %s count is %d", __func__, ++count);
+	return IRQ_WAKE_THREAD;
+}
 
-
+irqreturn_t led_thread_fn(int irq, void *dev_id)
+{
+	/* Implement code */
+	led_on();
+	msleep(1000);
+	led_off();
+	return IRQ_HANDLED;
 }
 
 static int __init device_init(void)
@@ -268,7 +280,14 @@ static int __init device_init(void)
 
 	key_interrupt_init();
 	irq_key = gpio_to_irq(GPIO_BASE + GPIO_KEY);
-	if(request_irq(/* Implement code */)) {
+	/*
+	if(request_irq(irq_key, key_isr, IRQF_TRIGGER_FALLING, "key_int", NULL)) {
+		printk("devtest: IRQ %d is not free\n", irq_key);
+		ret = -EIO;
+		goto err8;
+	}
+	*/
+	if(request_threaded_irq(irq_key, key_isr, led_thread_fn,IRQF_TRIGGER_FALLING | IRQF_ONESHOT, "key_int", NULL)) {
 		printk("devtest: IRQ %d is not free\n", irq_key);
 		ret = -EIO;
 		goto err8;
