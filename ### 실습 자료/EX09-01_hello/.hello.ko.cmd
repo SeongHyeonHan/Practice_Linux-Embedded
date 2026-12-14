@@ -1,0 +1,1 @@
+savedcmd_/home/willtek/work/practice/EX09-01_hello/hello.ko := ld -r -EL  -maarch64elf -z noexecstack --no-warn-rwx-segments --build-id=sha1  -T arch/arm64/module.lds -o /home/willtek/work/practice/EX09-01_hello/hello.ko /home/willtek/work/practice/EX09-01_hello/hello.o /home/willtek/work/practice/EX09-01_hello/hello.mod.o;  true
